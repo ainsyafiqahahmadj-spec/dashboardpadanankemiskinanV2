@@ -139,6 +139,7 @@ input[type=checkbox] { accent-color:var(--blue); }
   <button class="secondary" data-view="profiling" aria-pressed="false">Borang Profiling</button>
 <button type="button" class="secondary" data-view="import">Import Data</button>
 <button type="button" class="secondary" data-view="report">Laporan &amp; Eksport</button>
+<button type="button" class="secondary" data-view="excel" hidden>Tab Excel</button>
 </nav>
 <div id="dashboard-summary" hidden>
   <div id="cloud-counts" class="cloud-counts" hidden>
@@ -161,6 +162,7 @@ input[type=checkbox] { accent-color:var(--blue); }
 <div><h2>Import senarai bantuan</h2><p id="message" role="status">Pilih fail .xlsx yang mengandungi Masterlist ICU dan senarai bantuan. Import setempat tersedia sepanjang sesi halaman ini.</p></div>
 <label class="button" id="pick">Pilih fail Excel<input class="sr" type="file" id="file" accept=".xlsx"></label>
 </section>
+<section id="excel-panel" hidden><h2>Tab Excel</h2><p class="hint" id="excel-name"></p><div class="toolbar-action"><label>Tab <select id="excel-sheet"></select></label><button type="button" id="excel-open">Buka Tab</button></div><p id="excel-status" role="status"></p><div class="scroll" style="overflow:auto;max-height:65vh"><table id="excel-table"></table></div><div class="toolbar-action" style="margin-top:12px"><button type="button" class="secondary" id="excel-prev" disabled>Sebelum</button><button type="button" class="secondary" id="excel-next" disabled>Seterusnya</button></div></section>
 <section id="report-panel" hidden>
 <h2>Laporan &amp; Eksport</h2><p class="hint" id="report-source"></p>
 <div class="filters">
@@ -303,7 +305,7 @@ function numberFormatter(styles, date1904) {
     return value;
   };
 }
-async function importWorkbook(file) {
+async function openExcelSource(file) {
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const read = async path => {
     const entry = zip.file(path);
@@ -314,6 +316,13 @@ async function importWorkbook(file) {
   const links = new Map(nodes(xml(await read('xl/_rels/workbook.xml.rels')),'Relationship').map(rel=>[rel.getAttribute('Id'),rel.getAttribute('Target')]));
   const sheets = new Map(nodes(book,'sheet').map(sheet=>[headerKey(sheet.getAttribute('name')).replace(/^MAIJ/,'MAINJ'),links.get(sheet.getAttribute('r:id'))]));
   const strings = zip.file('xl/sharedStrings.xml') ? nodes(xml(await read('xl/sharedStrings.xml')),'si').map(si=>nodes(si,'t').filter(t=>t.parentNode.localName !== 'rPh').map(t=>t.textContent).join('')) : [];
+  const date1904 = ['1','true'].includes(nodes(book,'workbookPr')[0]?.getAttribute('date1904'));
+  const formatNumber = zip.file('xl/styles.xml') ? numberFormatter(xml(await read('xl/styles.xml')),date1904) : value=>value;
+  const tabs = nodes(book,'sheet').map(sheet=>({name:sheet.getAttribute('name'),path:links.get(sheet.getAttribute('r:id')),hidden: ['hidden','veryHidden'].includes(sheet.getAttribute('state'))})).filter(tab=>tab.path);
+  return {tabs,sheets,strings,read,formatNumber};
+}
+async function importWorkbook(file, source = null) {
+  const {sheets,strings,read,formatNumber} = source || await openExcelSource(file);
   const missingAid = aids.find(aid=>!sheets.get(headerKey(aid)));
   if (missingAid) throw new Error('Tab ' + missingAid + ' tidak ditemui.');
   const records = [];
@@ -324,8 +333,6 @@ async function importWorkbook(file) {
   const icuHead = /<row\b[^>]*>([\s\S]*?)<\/row>/.exec(icuXml);
   const icuHeaders = icuHead ? [...cells(icuHead[1],strings).values()].filter(label=>clean(label)) : [];
   if (!icuHeaders.some(label=>headerKey(label)==='NOKADPENGENALAN') || !icuHeaders.some(label=>headerKey(label)==='NAMA')) throw new Error('Tajuk masterlist ICU tidak dapat dikenal pasti.');
-  const date1904 = ['1','true'].includes(nodes(book,'workbookPr')[0]?.getAttribute('date1904'));
-  const formatNumber = zip.file('xl/styles.xml') ? numberFormatter(xml(await read('xl/styles.xml')),date1904) : value=>value;
   const aidBySheet = new Map(aids.map(aid=>[headerKey(aid),aid]));
   const sheetOrder = [...sheets.keys()].flatMap(sheet=>sheet === 'ICU' ? ['icu'] : aidBySheet.has(sheet) ? [aidBySheet.get(sheet)] : []);
   for (const aid of sheetOrder.filter(sheet=>sheet !== 'icu')) {
@@ -580,10 +587,11 @@ function selectView(next) {
     button.setAttribute('aria-pressed',String(active));
     button.classList.toggle('secondary',!active);
   }
-  const toolsView = view === 'import' || view === 'report';
+  const toolsView = view === 'import' || view === 'report' || view === 'excel';
   const profiling = view === 'profiling';
   $('import-panel').hidden = view !== 'import';
   $('report-panel').hidden = view !== 'report';
+  $('excel-panel').hidden = view !== 'excel';
   $('profiling-panel').hidden = !profiling;
   const home = view === 'home';
   $('record-panel').hidden = profiling || home || toolsView || !imported;
@@ -798,12 +806,14 @@ $('file').addEventListener('change',async event=>{
   $('message').classList.remove('error');
   $('message').textContent = 'Sedang membuka fail Excel…';
   try {
-    const workbook = await importWorkbook(file);
+    const source = await openExcelSource(file);
+    showExcelTabs(source,file.name);
+    const workbook = await importWorkbook(file,source);
     installWorkbook(workbook, file.name);
     $('message').textContent = 'Import berjaya · ' + file.name;
   } catch (error) {
     $('message').classList.add('error');
-    $('message').textContent = 'Import gagal. ' + error.message + (inputName ? ' Paparan masih menggunakan ' + inputName + '.' : '');
+    $('message').textContent = 'Import dashboard gagal. Jika Tab Excel tersedia, helaian masih boleh dibuka di situ. ' + error.message + (inputName ? ' Paparan masih menggunakan ' + inputName + '.' : '');
   } finally {
     $('file').disabled = false;
     $('file').value = '';
@@ -960,7 +970,8 @@ function updateCloudCards() {
   $('dashboard-summary').hidden=!imported || view!=='home';
   for (const button of $('data-tabs').querySelectorAll('[data-view]')) {
     const tab = button.dataset.view;
-    if (tab !== 'import' && tab !== 'home') button.hidden = !imported;
+    if (tab === 'excel') button.hidden = !excelSource;
+    else if (tab !== 'import' && tab !== 'home') button.hidden = !imported;
   }
   refreshReport();
   $('cloud-counts').hidden=!imported;
@@ -1048,7 +1059,7 @@ function startDemo() {
   installWorkbook({master,records,headers:headings,icuHeaders:schema,matchedAids:row=>row[7]||[]},'Pratonton · Data rekaan');
 }
 
-$('cloud-demo').onclick = startDemo;
+$('cloud-demo').onclick = () => { excelSource = null; sheetView = null; $('excel-table').replaceChildren(); selectView('home'); startDemo(); };
 
 let report;
 const reportCategories = [['icu','Data ICU'],['maij','MAIJ · Tiada Padanan'],['jkm','JKM · Tiada Padanan']];
@@ -1129,5 +1140,83 @@ $('report-download').onclick = async () => {
     if (report === current) $('report-download').disabled = false;
   }
 };
+let excelSource;
+let sheetView;
+let sheetRequest = 0;
+const sheetPageSize = 50;
+function showExcelTabs(source, name) {
+  excelSource = source;
+  sheetView = null;
+  $('excel-name').textContent = name;
+  $('excel-sheet').replaceChildren(...source.tabs.map((tab,index)=>new Option(tab.name + (tab.hidden ? ' (tersembunyi)' : ''),index)));
+  $('excel-sheet').selectedIndex = Math.max(0,source.tabs.findIndex(tab=>!tab.hidden));
+  $('excel-status').textContent = source.tabs.length + ' tab ditemui. Pilih tab dan klik Buka Tab.';
+  $('excel-table').replaceChildren();
+  $('excel-prev').disabled = $('excel-next').disabled = true;
+  document.querySelector('[data-view="excel"]').hidden = false;
+}
+function drawExcelPage() {
+  const {text, offsets, columns, page} = sheetView;
+  const head = element('thead'), body = element('tbody');
+  const heading = element('tr');
+  for (const col of ['Baris',...columns]) heading.append(element('th',col));
+  head.append(heading);
+  const start = page * sheetPageSize;
+  for (const [from,to,rowNumber] of offsets.slice(start,start+sheetPageSize)) {
+    const values = cells(text.slice(from,to),excelSource.strings,excelSource.formatNumber);
+    const row = element('tr');
+    row.append(element('th',rowNumber));
+    for (const col of columns) row.append(element('td',values.get(col) ?? ''));
+    body.append(row);
+  }
+  $('excel-table').replaceChildren(head,body);
+  $('excel-prev').disabled = page === 0;
+  $('excel-next').disabled = start + sheetPageSize >= offsets.length;
+  $('excel-status').textContent = offsets.length ? 'Rekod paparan ' + number.format(start+1) + '–' + number.format(Math.min(start+sheetPageSize,offsets.length)) + ' daripada ' + number.format(offsets.length) : 'Tab ini kosong.';
+}
+$('excel-open').onclick = async () => {
+  const request = ++sheetRequest, source = excelSource;
+  const tab = source.tabs[$('excel-sheet').selectedIndex];
+  if (!tab) return;
+  $('excel-open').disabled = true;
+  $('excel-prev').disabled = $('excel-next').disabled = true;
+  $('excel-table').replaceChildren();
+  $('excel-status').textContent = 'Sedang membuka ' + tab.name + '…';
+  try {
+    const text = await source.read(tab.path.startsWith('/') ? tab.path.slice(1) : 'xl/'+tab.path);
+    if (source !== excelSource || request !== sheetRequest) return;
+    const offsets = [];
+    for (const match of text.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      if (!match[2]) continue;
+      const end = match.index + match[0].length - 6;
+      offsets.push([end-match[2].length,end,/\br="(\d+)"/.exec(match[1])?.[1] || String(offsets.length+1)]);
+    }
+    let width = 0;
+    for (const cell of text.matchAll(/<c\b[^>]*?\br="([A-Z]+)\d+"/g)) {
+      const index = [...cell[1]].reduce((value,char)=>value*26+char.charCodeAt(0)-64,0);
+      width = Math.max(width,index);
+    }
+    const letter = index => index <= 26 ? String.fromCharCode(64+index) : letter(Math.floor((index-1)/26))+letter((index-1)%26+1);
+    const columns = Array.from({length:width},(_,index)=>letter(index+1));
+    sheetView = {text, offsets, columns, page:0};
+    drawExcelPage();
+  } catch (error) {
+    if (source === excelSource) $('excel-status').textContent = 'Tab gagal dibuka. ' + error.message;
+  } finally {
+    if (request === sheetRequest) $('excel-open').disabled = false;
+  }
+};
+$('excel-sheet').onchange = () => {
+  sheetView = null;
+  $('excel-table').replaceChildren();
+  $('excel-prev').disabled = $('excel-next').disabled = true;
+  $('excel-status').textContent = 'Klik Buka Tab untuk paparkan pilihan ini.';
+};
+for (const [id,step] of [['excel-prev',-1],['excel-next',1]]) $(id).onclick = () => {
+  if (!sheetView) return;
+  sheetView.page += step;
+  drawExcelPage();
+};
+
 startDemo();
 </script></body></html>
