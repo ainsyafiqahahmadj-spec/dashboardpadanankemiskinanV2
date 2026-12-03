@@ -156,7 +156,7 @@ input[type=checkbox] { accent-color:var(--blue); }
     </table></div>
   </div>
   </div>
-  <div class="toolbar-action"><button type="button" id="cloud-demo" class="secondary">Buka data rekaan</button></div>
+  <div class="toolbar-action"><span class="hint" id="dashboard-version">Versi 3 Dis · Masterlist MAIJ/JKM</span><button type="button" id="cloud-demo" class="secondary">Buka data rekaan</button></div>
 </section>
 <section class="import" id="import-panel" aria-label="Import fail" hidden>
 <div><h2>Import senarai bantuan</h2><p id="message" role="status">Pilih fail .xlsx yang mengandungi Masterlist ICU dan senarai bantuan. Import setempat tersedia sepanjang sesi halaman ini.</p></div>
@@ -223,6 +223,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 const $ = id => document.getElementById(id);
 const aids = ['MAINJ BSH','MAINJ BPP','JKM BA','JKM BWE','JKM BTB','JKM BKK'];
 const statuses = ['ADA DALAM ICU','TIADA PADANAN','BELUM DISEMAK'];
+function matchStatus(value) {
+  const status = key(value);
+  if (['PADAN','SEPADAN','ADA DALAM ICU','ADA PADANAN','ADA PADANAN ICU','ADA PADANAN IC'].includes(status)) return statuses[0];
+  if (['TIADA PADANAN','TIADA PADANAN ICU','TIADA PADANAN IC','TIADA DALAM ICU','TIDAK ADA DALAM ICU'].includes(status)) return statuses[1];
+  return statuses[2];
+}
 const icuSource = 'Masterlist ICU';
 const columns = ['Nama penerima','No. kad pengenalan','Daerah agensi','Bantuan','Semakan ICU'];
 const pageSize = 50;
@@ -279,8 +285,7 @@ function readSheet(text, strings, aid, formatNumber) {
     const values = cells(row[1],strings,formatNumber);
     const recipient = clean(values.get(name));
     if (!recipient) continue;
-    const check = key(values.get(status));
-    const state = !status ? null : check === 'PADAN' ? statuses[0] : statuses.slice(0,2).includes(check) ? check : statuses[2];
+    const state = status ? matchStatus(values.get(status)) : null;
     const details = sourceColumns.map(([column])=>values.get(column) ?? '');
     parsed.push([recipient,clean(values.get(id)),districtName(values.get(district)),aid,state,details,aid+'-'+(parsed.length+1)]);
   }
@@ -355,9 +360,7 @@ async function importPublishedLists(source) {
       const person = clean(details[nameIndex]), id = clean(details[idIndex]);
       if (!person && !id) continue;
       const linked = flags.filter(([,index])=>key(details[index])==='YA').map(([aid])=>aid);
-      const status = key(details[statusIndex]);
-      const category = group === icuSource || ['ADA DALAM ICU','ADA PADANAN ICU','ADA PADANAN IC','SEPADAN'].includes(status) ? statuses[0]
-        : ['TIADA PADANAN ICU','TIADA PADANAN IC','TIADA PADANAN'].includes(status) ? statuses[1] : statuses[2];
+      const category = group === icuSource ? statuses[0] : matchStatus(details[statusIndex]);
       // Use the agency code as the source so a recipient with several aids appears once.
       if (group !== icuSource) headers.set(group,labels);
       const reference = /\br="(\d+)"/.exec(row[1])?.[1] || '';
@@ -658,7 +661,7 @@ function selectView(next) {
   options('district','Semua daerah',[...new Set(all.map(row=>row[2]))].sort());
   options('aid','Semua bantuan',programs);
   options('status','Semua status',isIcu ? statuses : statuses.slice(1));
-  $('status').value = isIcu || totalView || imported.publishedLists ? '' : statuses[1];
+  $('status').value = '';
   $('search').value = '';
   applyFilters();
 }
@@ -857,7 +860,7 @@ $('file').addEventListener('change',async event=>{
     showExcelTabs(source,file.name);
     const workbook = await importWorkbook(file,source);
     installWorkbook(workbook, file.name);
-    $('message').textContent = 'Import berjaya · ' + file.name;
+    $('message').textContent = 'Import berjaya · ICU ' + number.format(workbook.master.length) + ' · MAIJ ' + number.format(summaryRows('maij').length) + ' · JKM ' + number.format(summaryRows('jkm').length) + ' · ' + file.name;
   } catch (error) {
     $('message').classList.add('error');
     $('message').textContent = 'Import dashboard gagal. Jika Tab Excel tersedia, helaian masih boleh dibuka di situ. ' + error.message + (inputName ? ' Paparan masih menggunakan ' + inputName + '.' : '');
