@@ -200,11 +200,11 @@ input[type=checkbox] { accent-color:var(--blue); }
     </table></div>
   </div>
   </div>
-  <div class="toolbar-action"><span class="hint" id="dashboard-version">Versi Profil Isi Rumah</span></div>
+  <div class="toolbar-action"><span class="hint" id="dashboard-version">Versi Simpan Automatik</span></div>
 </section>
 <section class="import" id="import-panel" aria-label="Import fail" hidden>
 <div><h2>Import senarai bantuan</h2><p id="message" role="status">Pilih satu fail .xlsx yang mengandungi helaian Hasil Pemadanan ICU dan Masterlist Bersepadu MAIJ &amp; JKM.</p></div>
-<label class="button" id="pick">Pilih fail Excel<input class="sr" type="file" id="file" accept=".xlsx"></label>
+<div class="toolbar-action"><label class="button" id="pick">Pilih fail Excel<input class="sr" type="file" id="file" accept=".xlsx"></label><button type="button" class="secondary" id="clear-saved" hidden>Padam simpanan pelayar</button></div>
 </section>
 <section id="excel-panel" hidden><h2>Tab Excel</h2><p class="hint" id="excel-name"></p><div class="toolbar-action"><label>Tab <select id="excel-sheet"></select></label><button type="button" id="excel-open">Buka Tab</button></div><p id="excel-status" role="status"></p><div class="scroll" style="overflow:auto;max-height:65vh"><table id="excel-table"></table></div><div class="toolbar-action" style="margin-top:12px"><button type="button" class="secondary" id="excel-prev" disabled>Sebelum</button><button type="button" class="secondary" id="excel-next" disabled>Seterusnya</button></div></section>
 <section id="report-panel" hidden>
@@ -251,7 +251,7 @@ input[type=checkbox] { accent-color:var(--blue); }
 <dialog id="detail" aria-labelledby="detail-title">
 <div class="profile-bar"><strong>Profil Isi Rumah</strong><form method="dialog"><button class="profile-close" aria-label="Tutup profil">×</button></form></div>
 <div class="profile-body"><div class="profile-hero"><div class="profile-hero-top"><div><h2 id="detail-title"></h2><p id="detail-context" class="profile-meta"></p></div><div class="profile-hero-actions"><button type="button" class="secondary" id="print-profile">Cetak Profil</button><button type="button" id="edit-record">Kemas Kini Rekod</button></div></div><dl id="profile-metrics" class="profile-metrics"></dl></div>
-<nav id="profile-tabs" class="profile-tabs" aria-label="Kategori profil"></nav><div id="detail-fields"></div><details id="detail-original"></details></div><form id="edit-form" hidden style="padding:18px"><h2>Pembetulan dan verifikasi daerah</h2><p class="hint">Simpan dalam sesi ini dan eksport ke Excel sebelum menutup halaman.</p><div id="edit-fields" class="detail-list"></div><div class="filters"><label>Keputusan<select id="decision"><option value="">Belum disahkan</option><option>Disahkan</option><option>Perlu Pembetulan</option><option>Perlu Semakan Lanjut</option></select></label><label>Tarikh semakan<input id="review-date" type="date"></label></div><p><label>Catatan daerah<br><textarea id="review-note" rows="3" style="width:100%"></textarea></label></p><div class="toolbar-action"><button type="submit">Simpan kemas kini</button><button id="cancel-edit" type="button" class="secondary">Batal</button></div></form></dialog>
+<nav id="profile-tabs" class="profile-tabs" aria-label="Kategori profil"></nav><div id="detail-fields"></div><details id="detail-original"></details></div><form id="edit-form" hidden style="padding:18px"><h2>Pembetulan dan verifikasi daerah</h2><p class="hint">Kemas kini disimpan pada pelayar ini apabila simpanan tersedia.</p><div id="edit-fields" class="detail-list"></div><div class="filters"><label>Keputusan<select id="decision"><option value="">Belum disahkan</option><option>Disahkan</option><option>Perlu Pembetulan</option><option>Perlu Semakan Lanjut</option></select></label><label>Tarikh semakan<input id="review-date" type="date"></label></div><p><label>Catatan daerah<br><textarea id="review-note" rows="3" style="width:100%"></textarea></label></p><div class="toolbar-action"><button type="submit">Simpan kemas kini</button><button id="cancel-edit" type="button" class="secondary">Batal</button></div></form></dialog>
 <script>/*!
 
 JSZip v3.10.1 - A JavaScript class for generating and reading zip files
@@ -702,7 +702,7 @@ $('edit-form').addEventListener('submit',async event=>{
   const row=activeRecord;
   const review={values,decision:$('decision').value,date:$('review-date').value,note:$('review-note').value.trim()};
   edits.set(row,review);
-  cloudMessage('Semakan disimpan untuk sesi ini.');
+  saveRecordChanges();
   showDetail(activeRecord);
   showPage();
 });
@@ -800,6 +800,7 @@ function removeRecipient(record) {
   removedRecords.push({records,index,record});
   refreshRecipientList();
   $('remove-status').textContent = 'Rekod dibuang · ' + name;
+  saveRecordChanges();
 }
 
 $('undo-remove').onclick = () => {
@@ -808,6 +809,7 @@ $('undo-remove').onclick = () => {
   last.records.splice(last.index,0,last.record);
   refreshRecipientList();
   $('remove-status').textContent = 'Rekod dipulihkan · ' + (last.record[0] || 'rekod tanpa nama');
+  saveRecordChanges();
 };
 
 function selectView(next) {
@@ -1028,17 +1030,26 @@ $('profiling-form').addEventListener('submit',async event=>{
 $('file').addEventListener('change',async event=>{
   const file = event.target.files[0];
   if (!file) return;
-  if ((edits.size || removedRecords.length) && !confirm('Import baharu akan menggantikan perubahan sesi ini, termasuk rekod yang dibuang. Teruskan?')) {
+  if ((workbookRevision || edits.size || removedRecords.length) && !confirm('Gantikan fail dan kemas kini dashboard dengan fail Excel baharu?')) {
     $('file').value = '';
     return;
   }
   $('file').disabled = true;
+  $('clear-saved').disabled = true;
   $('message').classList.remove('error');
   $('message').textContent = 'Sedang membuka fail Excel…';
   try {
     const source = await openExcelSource(file);
     showExcelTabs(source,file.name);
     const workbook = await importWorkbook(file,source);
+    try {
+      await saveQueue;
+      await saveImportedExcel(file);
+      cloudMessage('Fail Excel disimpan pada pelayar ini.');
+    } catch {
+      workbookRevision = undefined;
+      cloudMessage('Fail Excel dibuka untuk sesi ini. Simpanan pelayar gagal.');
+    }
     installWorkbook(workbook, file.name);
     $('message').textContent = 'Import berjaya · ICU ' + number.format(workbook.master.length) + ' · MAIJ ' + number.format(summaryRows('maij').length) + ' · JKM ' + number.format(summaryRows('jkm').length) + ' · ' + file.name;
   } catch (error) {
@@ -1046,6 +1057,7 @@ $('file').addEventListener('change',async event=>{
     $('message').textContent = 'Import dashboard gagal. Jika Tab Excel tersedia, helaian masih boleh dibuka di situ. ' + error.message + (inputName ? ' Paparan masih menggunakan ' + inputName + '.' : '');
   } finally {
     $('file').disabled = false;
+    $('clear-saved').disabled = false;
     $('file').value = '';
   }
 });
@@ -1448,6 +1460,143 @@ for (const [id,step] of [['excel-prev',-1],['excel-next',1]]) $(id).onclick = ()
   drawExcelPage();
 };
 
+const cacheStore = 'simpanan';
+let databasePromise;
+let workbookRevision;
+let changeVersion = 0;
+let saveQueue = Promise.resolve();
+
+function openDashboardDatabase() {
+  if (!databasePromise) {
+    databasePromise = new Promise((resolve,reject)=>{
+      const request = indexedDB.open('bpkr-johor-profil-isi-rumah',1);
+      request.onupgradeneeded = ()=>request.result.createObjectStore(cacheStore);
+      request.onsuccess = ()=>resolve(request.result);
+      request.onerror = ()=>reject(request.error);
+    });
+  }
+  return databasePromise;
+}
+
+async function dashboardStorage(mode,operation) {
+  const db = await openDashboardDatabase();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction(cacheStore,mode);
+    const result = operation(tx.objectStore(cacheStore),tx);
+    tx.oncomplete = ()=>resolve(result?.result);
+    tx.onabort = ()=>reject(tx.error || Error('Simpanan telah berubah dalam tab lain.'));
+  });
+}
+
+function saveImportedExcel(file) {
+  const revision = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  return dashboardStorage('readwrite',store=>{
+    store.put({file,revision},'workbook');
+    store.put({revision,version:0,edits:[],removed:[]},'changes');
+  }).then(()=>{
+    workbookRevision = revision;
+    changeVersion = 0;
+    $('clear-saved').hidden = false;
+  });
+}
+
+function saveRecordChanges() {
+  const revision = workbookRevision;
+  const changes = {
+    revision,
+    edits:[...edits].map(([row,edit])=>[row[6],edit]),
+    removed:removedRecords.map(({record})=>record[6])
+  };
+  saveQueue = saveQueue.then(async()=>{
+    if (!revision) {
+      cloudMessage('Perubahan digunakan sepanjang sesi ini. Simpanan pelayar tidak tersedia.');
+      return;
+    }
+    if (revision !== workbookRevision) return;
+    const version = changeVersion + 1;
+    await dashboardStorage('readwrite',(store,tx)=>{
+      const request = store.get('changes');
+      request.onsuccess = ()=>{
+        const saved = request.result;
+        if (saved?.revision !== revision || saved.version !== version - 1) {
+          tx.abort();
+          return;
+        }
+        store.put({...changes,version},'changes');
+      };
+    });
+    if (revision !== workbookRevision) return;
+    changeVersion = version;
+    cloudMessage('Perubahan disimpan pada pelayar ini.');
+  }).catch(error=>{
+    if (revision === workbookRevision) cloudMessage('Perubahan masih dalam sesi ini. Simpanan gagal. ' + (error?.message || ''));
+  });
+}
+
+async function restoreDashboard() {
+  $('file').disabled = true;
+  cloudMessage('Sedang menyemak simpanan pelayar…');
+  try {
+    const db = await openDashboardDatabase();
+    const saved = await new Promise((resolve,reject)=>{
+      const tx = db.transaction(cacheStore,'readonly');
+      const store = tx.objectStore(cacheStore);
+      const workbook = store.get('workbook'), changes = store.get('changes');
+      tx.oncomplete = ()=>resolve({workbook:workbook.result,changes:changes.result});
+      tx.onabort = ()=>reject(tx.error);
+    });
+    if (!saved.workbook) {
+      cloudMessage('');
+      return;
+    }
+    cloudMessage('Sedang memulihkan data daripada simpanan pelayar…');
+
+    $('clear-saved').hidden = false;
+    const {file,revision} = saved.workbook;
+    const source = await openExcelSource(file);
+    const workbook = await importWorkbook(file,source);
+    const byReference = new Map([...workbook.master,...workbook.records].map(row=>[row[6],row]));
+    const changes = saved.changes?.revision === revision ? saved.changes : {version:0,edits:[],removed:[]};
+    const nextEdits = new Map(changes.edits.flatMap(([ref,edit])=>byReference.has(ref) ? [[byReference.get(ref),edit]] : []));
+    showExcelTabs(source,file.name);
+    installWorkbook(workbook,file.name,nextEdits);
+    for (const ref of changes.removed) {
+      const record = byReference.get(ref);
+      if (!record) continue;
+      const records = record[3] === icuSource ? workbook.master : workbook.records;
+      const index = records.indexOf(record);
+      if (index < 0) continue;
+      records.splice(index,1);
+      removedRecords.push({records,index,record});
+    }
+    workbookRevision = revision;
+    changeVersion = changes.version;
+    $('undo-remove').hidden = !removedRecords.length;
+    selectView('home');
+    cloudMessage('Data dipulihkan daripada simpanan pelayar · ' + file.name);
+  } catch {
+    cloudMessage('Simpanan pelayar tidak dapat dibuka. Pilih fail Excel untuk membuka dashboard.');
+  } finally {
+    $('file').disabled = false;
+  }
+}
+
+$('clear-saved').onclick = async () => {
+  if (!confirm('Padam fail dan perubahan yang disimpan pada pelayar ini? Fail Excel asal kekal.')) return;
+  $('clear-saved').disabled = true;
+  $('file').disabled = true;
+  try {
+    await saveQueue;
+    await dashboardStorage('readwrite',store=>{ store.clear(); });
+    location.reload();
+  } catch {
+    cloudMessage('Simpanan pelayar gagal dipadam.');
+    $('clear-saved').disabled = false;
+    $('file').disabled = false;
+  }
+};
+
 $('open-import').onclick = () => selectView('import');
 selectView('home');
+restoreDashboard();
 </script></body></html>
