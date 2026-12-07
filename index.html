@@ -156,10 +156,10 @@ input[type=checkbox] { accent-color:var(--blue); }
     </table></div>
   </div>
   </div>
-  <div class="toolbar-action"><span class="hint" id="dashboard-version">Versi 3 Dis · Masterlist MAIJ/JKM</span><button type="button" id="cloud-demo" class="secondary">Buka data rekaan</button></div>
+  <div class="toolbar-action"><span class="hint" id="dashboard-version">Versi Import Dua Helaian</span><button type="button" id="cloud-demo" class="secondary">Buka data rekaan</button></div>
 </section>
 <section class="import" id="import-panel" aria-label="Import fail" hidden>
-<div><h2>Import senarai bantuan</h2><p id="message" role="status">Pilih fail .xlsx yang mengandungi Masterlist ICU dan senarai bantuan. Import setempat tersedia sepanjang sesi halaman ini.</p></div>
+<div><h2>Import senarai bantuan</h2><p id="message" role="status">Pilih satu fail .xlsx yang mengandungi helaian Hasil Pemadanan ICU dan Masterlist Bersepadu MAIJ &amp; JKM.</p></div>
 <label class="button" id="pick">Pilih fail Excel<input class="sr" type="file" id="file" accept=".xlsx"></label>
 </section>
 <section id="excel-panel" hidden><h2>Tab Excel</h2><p class="hint" id="excel-name"></p><div class="toolbar-action"><label>Tab <select id="excel-sheet"></select></label><button type="button" id="excel-open">Buka Tab</button></div><p id="excel-status" role="status"></p><div class="scroll" style="overflow:auto;max-height:65vh"><table id="excel-table"></table></div><div class="toolbar-action" style="margin-top:12px"><button type="button" class="secondary" id="excel-prev" disabled>Sebelum</button><button type="button" class="secondary" id="excel-next" disabled>Seterusnya</button></div></section>
@@ -326,21 +326,40 @@ async function openExcelSource(file) {
   const tabs = nodes(book,'sheet').map(sheet=>({name:sheet.getAttribute('name'),path:links.get(sheet.getAttribute('r:id')),hidden: ['hidden','veryHidden'].includes(sheet.getAttribute('state'))})).filter(tab=>tab.path);
   return {tabs,sheets,strings,read,formatNumber};
 }
-async function importPublishedLists(source) {
-  const {sheets, strings, read, formatNumber} = source;
+function publishedSheets(tabs) {
+  const names = new Map(tabs.map(tab=>[headerKey(tab.name).replace(/MAINJ/g,'MAIJ'),tab]));
+  const find = (...labels)=>labels.map(label=>names.get(label)).find(Boolean);
+  return {
+    icu:find('HASILPEMADANANICU','HASILPEMADANAN','HASILPEMADANANDATAICU'),
+    merged:find('MASTERLISTBERSEPADUMAIJJKM','MASTERLISTMAIJJKM','MASTERLISTBERSEPADUMAIJDANJKM','MASTERLISTMAIJDANJKM'),
+    maij:find('MASTERLISTBANTUANMAIJ'),
+    jkm:find('MASTERLISTBANTUANJKM')
+  };
+}
+
+async function importPublishedLists(source, {icu, merged, maij, jkm}) {
+  const {strings, read, formatNumber} = source;
   const specs = [
-    ['HASIL_PEMADANAN_ICU',icuSource,aids],
-    ['MASTERLIST BANTUAN MAIJ','MAIJ',aids.slice(0,2)],
-    ['MASTERLIST BANTUAN JKM','JKM',aids.slice(2)]
+    [icu,icuSource,aids],
+    ...(merged ? [[merged,'MAIJ & JKM',aids]]
+      : [[maij,'MAIJ',aids.slice(0,2)],[jkm,'JKM',aids.slice(2)]])
   ];
   const master = [], records = [], headers = new Map();
-  for (const [name,group,programs] of specs) {
+  for (const [{name,path},group,programs] of specs) {
     $('message').textContent = 'Sedang membaca ' + name + '.';
-    const path = sheets.get(headerKey(name));
     const text = await read(path.startsWith('/') ? path.slice(1) : 'xl/'+path);
     const rows = text.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g);
-    const first = rows.next().value;
-    const columns = [...cells(first?.[2] || '',strings)].filter(([,label])=>clean(label));
+    let columns = [];
+    for (let rowIndex = 0; rowIndex < 30; rowIndex++) {
+      const candidate = rows.next();
+      if (candidate.done) break;
+      const fields = [...cells(candidate.value[2] || '',strings)].filter(([,label])=>clean(label));
+      const keys = fields.map(([,label])=>headerKey(label));
+      if (keys.includes('NOKADPENGENALAN') && keys.includes('DAERAH') && keys.some(key=>['NAMA','NAMAPEMOHONPENERIMA'].includes(key))) {
+        columns = fields;
+        break;
+      }
+    }
     const labels = columns.map(([,label])=>label);
     const indexes = new Map(labels.map((label,index)=>[headerKey(label),index]));
     const indexOf = (...keys)=>keys.map(key=>indexes.get(key)).find(index=>index !== undefined);
@@ -348,11 +367,11 @@ async function importPublishedLists(source) {
     const idIndex = indexOf('NOKADPENGENALAN');
     const districtIndex = indexOf('DAERAH');
     const statusIndex = indexOf('SEMAKANICU');
-    const flags = programs.map(aid=>[aid,indexOf(headerKey(aid))]);
+    const flags = programs.map(aid=>[aid,indexOf(headerKey(aid),headerKey(aid).replace(/^MAINJ/,'MAIJ'),aid.split(' ').at(-1))]);
     if ([nameIndex,idIndex,districtIndex].includes(undefined) || (group !== icuSource && statusIndex === undefined) || flags.some(([,index])=>index === undefined)) {
       throw Error('Tajuk kolum wajib tidak ditemui pada tab ' + name + '.');
     }
-    for (const aid of group === icuSource ? [icuSource] : programs) headers.set(aid,labels);
+    headers.set(group,labels);
     for (const row of rows) {
       if (!row[2]) continue;
       const values = cells(row[2],strings,formatNumber);
@@ -362,17 +381,21 @@ async function importPublishedLists(source) {
       const linked = flags.filter(([,index])=>key(details[index])==='YA').map(([aid])=>aid);
       const category = group === icuSource ? statuses[0] : matchStatus(details[statusIndex]);
       // Use the agency code as the source so a recipient with several aids appears once.
-      if (group !== icuSource) headers.set(group,labels);
       const reference = /\br="(\d+)"/.exec(row[1])?.[1] || '';
       (group === icuSource ? master : records).push([person,id,districtName(details[districtIndex]),group,category,details,group+'-'+reference,linked]);
     }
   }
-  return {master,records,headers,icuHeaders:headers.get(icuSource),matchedAids:row=>row[7] || [],publishedLists:true};
+  return {master,records,headers,icuHeaders:headers.get(icuSource),matchedAids:row=>row[7] || [],publishedLists:true, merged:!!merged};
 }
 async function importWorkbook(file, source = null) {
   const excel = source || await openExcelSource(file);
   const {sheets,strings,read,formatNumber} = excel;
-  if (['HASILPEMADANANICU','MASTERLISTBANTUANMAIJ','MASTERLISTBANTUANJKM'].every(name=>sheets.has(name))) return importPublishedLists(excel);
+  const published = publishedSheets(excel.tabs);
+  if (published.icu && (published.merged || (published.maij && published.jkm))) {
+    return importPublishedLists(excel,published);
+  }
+  if (published.merged && !published.icu) throw Error('Helaian Hasil Pemadanan ICU tidak ditemui.');
+  if (published.icu && excel.tabs.length <= 2) throw Error('Helaian Masterlist Bersepadu MAIJ & JKM tidak ditemui.');
   const missingAid = aids.find(aid=>!sheets.get(headerKey(aid)));
   if (missingAid) throw new Error('Tab ' + missingAid + ' tidak ditemui.');
   const records = [];
@@ -650,7 +673,7 @@ function selectView(next) {
   const isIcu = view === 'icu';
   const totalView = view === 'total';
   const programs = isIcu || totalView ? aids : groupAids[view];
-  all = isIcu ? imported.master : totalView ? summaryRows('total') : imported.records.filter(record=>(imported.publishedLists ? record[3] === view.toUpperCase() : programs.includes(record[3])) && record[4] !== statuses[0]);
+  all = isIcu ? imported.master : totalView ? summaryRows('total') : imported.records.filter(record=>(inAgency(record,view)) && record[4] !== statuses[0]);
   $('view-icu').textContent = 'Data ICU (' + number.format(imported.master.length) + ')';
   $('view-summary').textContent = isIcu ? 'Senarai induk ICU. Klik Paparan untuk melihat bantuan MAIJ dan JKM yang dipadankan.' : 'Rekod bantuan untuk semakan. Pilih Belum Disemak untuk melihat rekod yang masih memerlukan pengesahan.';
   $('list-title').textContent = isIcu ? 'Masterlist ICU' : totalView ? 'Senarai Keseluruhan' : view === 'maij' ? 'Bantuan MAIJ BSH dan BPP' : 'Bantuan JKM';
@@ -883,7 +906,7 @@ $('next').addEventListener('click',()=>{page++;showPage();});
 const escapeXml = value => String(value).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[char]));
   const exportCategory = record => {
     if (record[4] === statuses[0]) return 0;
-    if (record[4] === statuses[1]) return (record[3] === 'MAIJ' || record[3].startsWith('MAINJ ')) ? 1 : 2;
+    if (record[4] === statuses[1]) return inAgency(record,'maij') && !(record[3] === 'MAIJ & JKM' && view === 'jkm') ? 1 : 2;
     return 3;
   };
   const categoryLabels = ['Data Padanan ICU','MAIJ (Tiada Padanan)','JKM (Tiada Padanan)','Belum Disemak'];
@@ -1010,9 +1033,13 @@ const cloudMessage = text => { $('cloud-message').textContent = text; };
 const districtCode = value => key(value).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'tidak-diisi';
 const sourceCode = row => row[3] === icuSource ? 'ICU' : (row[3] === 'MAIJ' || row[3].startsWith('MAINJ ')) ? 'MAIJ' : 'JKM';
 
+function inAgency(row, agency) {
+  if (row[3] === 'MAIJ & JKM') return row[7].some(aid=>groupAids[agency].includes(aid));
+  return sourceCode(row).toLowerCase() === agency;
+}
 function summaryRows(category) {
   if (category === 'icu') return imported.master;
-  const unmatched = imported.records.filter(row=>(row[4]===statuses[1] || (imported.publishedLists && row[4]===statuses[2])) && (category==='total' || sourceCode(row).toLowerCase()===category));
+  const unmatched = imported.records.filter(row=>(row[4]===statuses[1] || (imported.publishedLists && row[4]===statuses[2])) && (category==='total' || inAgency(row,category)));
   return category === 'total' ? [...imported.master,...unmatched] : unmatched;
 }
 
@@ -1137,20 +1164,26 @@ $('report-generate').onclick = () => {
   const categories = reportCategories.filter(([id])=>(!category || id===category));
   const options = [...$('report-district').options].filter(option=>option.value && (!district || district===option.value));
   const counts = new Map(options.map(option=>[option.value, Array(categories.length).fill(0)]));
-  const records = [];
+  const selectedRecords = new Set();
+  const districtTotals = new Map();
   categories.forEach(([id],index)=>{
     for (const row of summaryRows(id)) {
       const values = counts.get(districtCode(row[2]));
       if (!values) continue;
       values[index]++;
-      records.push(row);
+      if (!selectedRecords.has(row)) {
+        selectedRecords.add(row);
+        const code = districtCode(row[2]);
+        districtTotals.set(code,(districtTotals.get(code) || 0)+1);
+      }
     }
   });
+  const records = [...selectedRecords];
   const headers = ['Daerah', ...categories.map(([,label])=>label), 'Jumlah'];
   const total = values=>values.reduce((sum,value)=>sum+value,0);
   const rows = options.map(option=>{
     const values = counts.get(option.value);
-    return [option.text,...values,total(values)];
+    return [option.text,...values,districtTotals.get(option.value) || 0];
   });
   rows.push(['Jumlah',...categories.map((_,index)=>total(rows.map(row=>row[index+1]))),records.length]);
   const head = element('thead'), body = element('tbody');
@@ -1162,7 +1195,7 @@ $('report-generate').onclick = () => {
     }
   }
   $('report-table').replaceChildren(head,body);
-  $('report-status').textContent = number.format(records.length) + ' rekod dalam laporan.';
+  $('report-status').textContent = number.format(records.length) + ' rekod dalam laporan.' + (imported.merged && categories.length > 1 ? ' Penerima kedua-dua agensi dikira sekali dalam Jumlah.' : '');
   report = {summary:{name:'Ringkasan Daerah',headers,rows},records};
   $('report-download').disabled = false;
 };
