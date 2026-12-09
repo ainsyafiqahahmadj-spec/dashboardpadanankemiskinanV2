@@ -1629,6 +1629,119 @@
     const FIREBASE_DB_URL = "https://dkjohor-6b688-default-rtdb.asia-southeast1.firebasedatabase.app";
     const STORAGE_KEY = "dkjohor_firebase_cache_v1";
 
+    const DISTRICTS_ORDER = [
+      'Johor Bahru', 'Kulai', 'Pontian', 'Kota Tinggi', 'Kluang',
+      'Batu Pahat', 'Muar', 'Tangkak', 'Segamat', 'Mersing'
+    ];
+
+    const SPK_PBT_LIST = [
+      'Majlis Bandaraya Johor Bahru', 'Majlis Bandaraya Iskandar Puteri', 'Majlis Bandaraya Pasir Gudang',
+      'Majlis Perbandaran Batu Pahat', 'Majlis Perbandaran Kluang', 'Majlis Perbandaran Muar',
+      'Majlis Perbandaran Kulai', 'Majlis Perbandaran Segamat', 'Majlis Perbandaran Pengerang',
+      'Majlis Perbandaran Pontian', 'Majlis Daerah Kota Tinggi', 'Majlis Daerah Labis',
+      'Majlis Daerah Mersing', 'Majlis Daerah Simpang Renggam', 'Majlis Daerah Tangkak',
+      'Majlis Daerah Yong Peng'
+    ];
+
+    const SPK_PARLIMEN_LIST = [
+      'Ayer Hitam', 'Bakri', 'Batu Pahat', 'Iskandar Puteri', 'Johor Bahru', 'Kluang',
+      'Kota Tinggi', 'Kulai', 'Labis', 'Ledang', 'Mersing', 'Muar', 'Pagoh',
+      'Parit Sulong', 'Pasir Gudang', 'Pengerang', 'Pontian', 'Pulai', 'Segamat',
+      'Sekijang', 'Sembrong', 'Simpang Renggam', 'Sri Gading', 'Tanjung Piai',
+      'Tebrau', 'Tenggara'
+    ];
+
+    const SPK_DUN_LIST = [
+      'Ayer Hitam', 'Bekok', 'Bentayan', 'Benut', 'Bukit Batu', 'Bukit Kepong',
+      'Bukit Naning', 'Bukit Pasir', 'Bukit Permai', 'Buloh Kasap', 'Endau', 'Gambir',
+      'Jementah', 'Johor Jaya', 'Johor Lama', 'Kahang', 'Kemelah', 'Kempas',
+      'Kota Iskandar', 'Kukup', 'Larkin', 'Layang-Layang', 'Machap', 'Maharani',
+      'Mahkota', 'Mengkibol', 'Paloh', 'Panti', 'Parit Raja', 'Parit Yaani',
+      'Pasir Raja', 'Pekan Nanas', 'Pemanis', 'Penawar', 'Penggaram', 'Perling',
+      'Permas', 'Pulai Sebatang', 'Puteri Wangsa', 'Rengit', 'Sedili', 'Semarang',
+      'Semerah', 'Senai', 'Senggarang', 'Serom', 'Simpang Jeram', 'Skudai',
+      'Sri Medan', 'Stulang', 'Sungai Balang', 'Tangkak', 'Tanjung Surat',
+      'Tenang', 'Tenggaroh', 'Tiram', 'Yong Peng'
+    ];
+
+    const SPK_BANDAR_LIST = [
+      'Johor Bahru', 'Iskandar Puteri / Nusajaya', 'Skudai', 'Pasir Gudang', 'Masai',
+      'Ulu Tiram', 'Plentong', 'Gelang Patah', 'Kulai', 'Senai', 'Bandar Tenggara',
+      'Pontian / Pontian Kechil', 'Ayer Baloi', 'Benut', 'Kukup', 'Pekan Nanas',
+      'Batu Pahat (Bandar Penggaram)', 'Parit Raja', 'Yong Peng', 'Senggarang', 'Rengit',
+      'Parit Sulong', 'Sri Gading', 'Muar (Bandar Maharani)', 'Pagoh', 'Bukit Pasir',
+      'Parit Jawa', 'Tangkak', 'Bukit Gambir', 'Sungai Mati', 'Kluang',
+      'Simpang Renggam', 'Renggam', 'Paloh', 'Kahang', 'Segamat', 'Labis',
+      'Jementah', 'Batu Anam', 'Chaah', 'Bekok', 'Kota Tinggi', 'Bandar Penawar',
+      'Mersing', 'Endau'
+    ];
+
+    const SPK_PEKERJAAN_LIST = [
+      'Pemandu e-hailing', 'Peniaga kecil', 'Pekerja kilang', 'Pekerja swasta',
+      'Penjawat awam', 'Petani', 'Nelayan', 'Tukang jahit', 'Buruh', 'Pekerja sambilan',
+      'TIDAK BEKERJA'
+    ];
+
+    const SPK_ASET_LIST = [
+      'Rumah', 'Tanah pertanian', 'Tanah kediaman', 'Kenderaan',
+      'Mesin / peralatan', 'Ternakan', 'Aset perniagaan', 'TIADA'
+    ];
+
+    const SPK_AGENSI_LIST = [
+      'JKM', 'MAIJ', 'MOF (STR)', 'MOF (SARA)', 'PERKESO', 'JABATAN PERTANIAN',
+      'FELCRA', 'LKIM', 'JABATAN PENDIDIKAN', 'YPKDT', 'ICU JPM (Sejahtera Madani)',
+      'BKJ FASA 1', 'BKJ FASA 2', 'BKJ FASA 3', 'BKJ FASA 4', 'Lain-lain'
+    ];
+
+    const SPK_SEBAB_TIDAK_BEKERJA = [
+      'Pelajar', 'Suri rumah', 'Pesara', 'Menjaga ahli keluarga', 'Sakit', 'OKU',
+      'Tiada peluang pekerjaan', 'Terlibat dengan dadah', 'Lain-lain'
+    ];
+
+    const SPK_KEMAHIRAN_LIST = [
+      'Tiada', 'Tidak diketahui', 'Ekonomi gig', 'Komputer', 'Komunikasi',
+      'Memasak', 'Membaiki kenderaan', 'Menjahit', 'Penternakan', 'Perniagaan',
+      'Pertanian', 'Pertukangan', 'Rupa paras', 'Teknologi digital', 'Welding', 'Lain-lain'
+    ];
+
+    const SPK_KECACATAN_LIST = [
+      'Tiada', 'Penglihatan', 'Pendengaran', 'Fizikal', 'Pertuturan',
+      'Pembelajaran', 'Mental', 'Pelbagai', 'Tidak diketahui', 'Lain-lain'
+    ];
+
+    const SPK_PENYAKIT_LIST = [
+      'Tiada', 'Diabetes', 'Darah tinggi', 'Penyakit jantung', 'Penyakit buah pinggang',
+      'Kanser', 'Asma', 'Sawan', 'Tidak diketahui', 'Lain-lain'
+    ];
+
+    const SPK_FAKTOR_TIDAK_PRODUKTIF = [
+      'Warga emas', 'Penyakit kronik', 'Kecacatan', 'Penjaga sepenuh masa',
+      'Pelajar sepenuh masa', 'Tidak mampu bekerja', 'Kanak-kanak', 'Lain-lain'
+    ];
+
+    const SPK_BANTUAN_DIPERLUKAN = [
+      'Tiada', 'Kewangan', 'Pekerjaan', 'Latihan kemahiran', 'Pendidikan',
+      'Kesihatan', 'Perumahan', 'Penjagaan', 'Peralatan', 'Belum pasti'
+    ];
+
+    const KNOWN_BANTUAN_CODES = ['MAINJ BSH', 'MAINJ BPP', 'JKM BA', 'JKM BWE', 'JKM BTB', 'JKM BKK'];
+
+    let records = [];
+    let parsedImportRows = [];
+    let parsedImportAirMap = {};
+
+    let currentIcuStatusPill = 'ALL';
+    let icuCurrentPage = 1;
+    const icuRecordsPerPage = 50;
+
+    let currentMaijStatusPill = 'ALL';
+    let maijCurrentPage = 1;
+    const maijRecordsPerPage = 50;
+
+    let currentJkmStatusPill = 'ALL';
+    let jkmCurrentPage = 1;
+    const jkmRecordsPerPage = 50;
+
     function setSyncIndicator(state, text) {
       const pill = document.getElementById("syncStatusPill");
       const dot = document.getElementById("syncStatusDot");
@@ -3958,7 +4071,7 @@
       if (!file) return;
 
       const reader = new FileReader();
-      reader.onload = function(evt) {
+      reader.onload = async function(evt) {
         try {
           parsedImportRows = [];
           parsedImportAirMap = {};
@@ -4595,12 +4708,12 @@
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = function(evt) {
+      reader.onload = async function(evt) {
         try {
           const data = JSON.parse(evt.target.result);
           if (!Array.isArray(data)) throw new Error('Format fail sandaran tidak sah.');
           records = data;
-          await syncAllRecordsToFirebase(shouldClean);
+          await syncAllRecordsToFirebase(true);
           renderAllViews();
           alert(`✅ Berjaya memulihkan ${records.length} rekod daripada fail sandaran.`);
         } catch (err) {
