@@ -1627,45 +1627,37 @@
 
   <script>
     const FIREBASE_DB_URL = "https://dkjohor-6b688-default-rtdb.asia-southeast1.firebasedatabase.app";
-    const STORAGE_KEY = 'dkjohor_firebase_cache_v1';
+    const STORAGE_KEY = "dkjohor_firebase_cache_v1";
 
     function setSyncIndicator(state, text) {
-      const pill = document.getElementById('syncStatusPill');
-      const dot = document.getElementById('syncStatusDot');
-      const lbl = document.getElementById('offlineStatusText');
+      const pill = document.getElementById("syncStatusPill");
+      const dot = document.getElementById("syncStatusDot");
+      const lbl = document.getElementById("offlineStatusText");
       if (!pill || !dot || !lbl) return;
       lbl.innerText = text;
-      if (state === 'online') {
-        pill.style.background = '#dcfce7';
-        pill.style.color = '#166534';
-        pill.style.borderColor = '#bbf7d0';
-        dot.style.background = '#16a34a';
-      } else if (state === 'syncing') {
-        pill.style.background = '#fef3c7';
-        pill.style.color = '#92400e';
-        pill.style.borderColor = '#fde68a';
-        dot.style.background = '#f59e0b';
+      if (state === "online") {
+        pill.style.background = "#dcfce7";
+        pill.style.color = "#166534";
+        pill.style.borderColor = "#bbf7d0";
+        dot.style.background = "#16a34a";
+      } else if (state === "syncing") {
+        pill.style.background = "#fef3c7";
+        pill.style.color = "#92400e";
+        pill.style.borderColor = "#fde68a";
+        dot.style.background = "#f59e0b";
       } else {
-        pill.style.background = '#fee2e2';
-        pill.style.color = '#991b1b';
-        pill.style.borderColor = '#fecaca';
-        dot.style.background = '#dc2626';
+        pill.style.background = "#fee2e2";
+        pill.style.color = "#991b1b";
+        pill.style.borderColor = "#fecaca";
+        dot.style.background = "#dc2626";
       }
     }
 
-    async function firebaseRequest(path, options = {}) {
-      const cleanBase = FIREBASE_DB_URL.replace(/\/+$/, '');
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
-      try {
-        const res = await fetch(`${cleanBase}${path}`, { ...options, signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return await res.json();
-      } catch (err) {
-        clearTimeout(timeoutId);
-        throw err;
-      }
+    async function firebaseRequest(path, options) {
+      const cleanBase = FIREBASE_DB_URL.replace(/\/+$/, "");
+      const res = await fetch(cleanBase + path, options || {});
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
     }
 
     function saveLocalCache() {
@@ -1684,91 +1676,91 @@
       } catch (e) {}
     }
 
-    async function loadFromFirebase(silent = false) {
-      if (!silent) setSyncIndicator('syncing', 'Menyegerak Firebase...');
+    async function loadFromFirebase(silent) {
+      if (!silent) setSyncIndicator("syncing", "Menyegerak Firebase...");
       try {
-        const data = await firebaseRequest('/profil_kemiskinan.json');
-        if (data && typeof data === 'object' && !data.error) {
-          const loaded = Object.keys(data).map(key => ({
-            ...data[key],
-            id: data[key].id || key
-          }));
-          loaded.sort((a, b) => String(b.updatedAt || b.id).localeCompare(String(a.updatedAt || a.id)));
+        const data = await firebaseRequest("/profil_kemiskinan.json");
+        if (data && typeof data === "object" && !data.error) {
+          const loaded = Object.keys(data).map(function(key) {
+            return Object.assign({}, data[key], { id: data[key].id || key });
+          });
+          loaded.sort(function(a, b) {
+            return String(b.updatedAt || b.id).localeCompare(String(a.updatedAt || a.id));
+          });
           records = loaded;
         } else {
           records = [];
         }
         saveLocalCache();
         renderAllViews();
-        setSyncIndicator('online', `Firebase Live (${records.length.toLocaleString('en-MY')} rekod)`);
+        setSyncIndicator("online", "Firebase Live (" + records.length.toLocaleString("en-MY") + " rekod)");
       } catch (err) {
-        console.error('Ralat Firebase:', err);
+        console.error("Ralat Firebase:", err);
         loadLocalCache();
         renderAllViews();
-        setSyncIndicator('offline', `Cache Tempatan (${records.length.toLocaleString('en-MY')} rekod)`);
+        setSyncIndicator("offline", "Cache Tempatan (" + records.length.toLocaleString("en-MY") + " rekod)");
       }
     }
 
-    // Simpan / kemas kini seluruh senarai ke Firebase dalam kelompok (batch PATCH)
-    async function syncAllRecordsToFirebase(replaceAll = false) {
+    async function syncAllRecordsToFirebase(replaceAll) {
       saveLocalCache();
-      setSyncIndicator('syncing', 'Menyimpan ke Firebase...');
+      setSyncIndicator("syncing", "Menyimpan ke Firebase...");
       try {
         if (replaceAll) {
-          await firebaseRequest('/profil_kemiskinan.json', { method: 'DELETE' });
+          await firebaseRequest("/profil_kemiskinan.json", { method: "DELETE" });
         }
         const chunkSize = 80;
         for (let i = 0; i < records.length; i += chunkSize) {
           const slice = records.slice(i, i + chunkSize);
           const payload = {};
-          slice.forEach(rec => {
-            const safeKey = String(rec.id || `rec-${Date.now()}`).replace(/[.#$\[\]\/]/g, '_');
+          slice.forEach(function(rec) {
+            const safeKey = String(rec.id || ("rec-" + Date.now())).replace(/[^a-zA-Z0-9_-]/g, "_");
             rec.id = safeKey;
             payload[safeKey] = rec;
           });
-          await firebaseRequest('/profil_kemiskinan.json', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
+          await firebaseRequest("/profil_kemiskinan.json", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
         }
-        setSyncIndicator('online', `Firebase Live (${records.length.toLocaleString('en-MY')} rekod)`);
+        setSyncIndicator("online", "Firebase Live (" + records.length.toLocaleString("en-MY") + " rekod)");
       } catch (err) {
-        console.error('Gagal simpan kelompok ke Firebase:', err);
-        setSyncIndicator('offline', `Ralat Sync (${records.length.toLocaleString('en-MY')} rekod tempatan)`);
-        alert('Amaran: Data disimpan di pelayar tetapi gagal dihantar ke Firebase (' + err.message + '). Sila semak sambungan internet atau Rules Firebase.');
+        console.error("Gagal simpan kelompok ke Firebase:", err);
+        setSyncIndicator("offline", "Ralat Sync (" + records.length.toLocaleString("en-MY") + " rekod)");
+        alert("Amaran: Gagal menghantar ke Firebase (" + err.message + "). Semak sambungan internet atau Rules Firebase.");
       }
     }
 
     async function upsertSingleRecordFirebase(rec) {
-      const safeKey = String(rec.id || `rec-${Date.now()}`).replace(/[.#$\[\]\/]/g, '_');
+      const safeKey = String(rec.id || ("rec-" + Date.now())).replace(/[^a-zA-Z0-9_-]/g, "_");
       rec.id = safeKey;
       rec.updatedAt = new Date().toISOString();
       saveLocalCache();
-      setSyncIndicator('syncing', 'Menyimpan rekod...');
+      setSyncIndicator("syncing", "Menyimpan rekod...");
       try {
-        await firebaseRequest(`/profil_kemiskinan/${safeKey}.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+        await firebaseRequest("/profil_kemiskinan/" + safeKey + ".json", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(rec)
         });
-        setSyncIndicator('online', `Firebase Live (${records.length.toLocaleString('en-MY')} rekod)`);
+        setSyncIndicator("online", "Firebase Live (" + records.length.toLocaleString("en-MY") + " rekod)");
       } catch (err) {
-        console.error('Gagal kemas kini rekod Firebase:', err);
-        setSyncIndicator('offline', `Ralat Sync (${records.length.toLocaleString('en-MY')} rekod)`);
+        console.error("Gagal kemas kini rekod Firebase:", err);
+        setSyncIndicator("offline", "Ralat Sync (" + records.length.toLocaleString("en-MY") + " rekod)");
       }
     }
 
     async function deleteSingleRecordFirebase(id) {
-      const safeKey = String(id).replace(/[.#$\[\]\/]/g, '_');
+      const safeKey = String(id).replace(/[^a-zA-Z0-9_-]/g, "_");
       saveLocalCache();
-      setSyncIndicator('syncing', 'Memadam rekod...');
+      setSyncIndicator("syncing", "Memadam rekod...");
       try {
-        await firebaseRequest(`/profil_kemiskinan/${safeKey}.json`, { method: 'DELETE' });
-        setSyncIndicator('online', `Firebase Live (${records.length.toLocaleString('en-MY')} rekod)`);
+        await firebaseRequest("/profil_kemiskinan/" + safeKey + ".json", { method: "DELETE" });
+        setSyncIndicator("online", "Firebase Live (" + records.length.toLocaleString("en-MY") + " rekod)");
       } catch (err) {
-        console.error('Gagal padam rekod Firebase:', err);
-        setSyncIndicator('offline', `Ralat Sync (${records.length.toLocaleString('en-MY')} rekod)`);
+        console.error("Gagal padam rekod Firebase:", err);
+        setSyncIndicator("offline", "Ralat Sync (" + records.length.toLocaleString("en-MY") + " rekod)");
       }
     }
 
@@ -1778,21 +1770,21 @@
 
     async function clearAllOfflineData() {
       if (records.length === 0) {
-        alert('Tiada data untuk dipadamkan.');
+        alert("Tiada data untuk dipadamkan.");
         return;
       }
-      if (confirm('⚠️ Adakah anda pasti mahu memadamkan SEMUA rekod dalam pangkalan data Firebase? Tindakan ini tidak boleh dikembalikan.')) {
+      if (confirm("Adakah anda pasti mahu memadamkan SEMUA rekod dalam Firebase?")) {
         records = [];
         localStorage.removeItem(STORAGE_KEY);
         renderAllViews();
-        setSyncIndicator('syncing', 'Mengosongkan Firebase...');
+        setSyncIndicator("syncing", "Mengosongkan Firebase...");
         try {
-          await firebaseRequest('/profil_kemiskinan.json', { method: 'DELETE' });
-          setSyncIndicator('online', 'Firebase Live (0 rekod)');
-          alert('✅ Semua data dalam Firebase dan storan tempatan telah dipadamkan.');
+          await firebaseRequest("/profil_kemiskinan.json", { method: "DELETE" });
+          setSyncIndicator("online", "Firebase Live (0 rekod)");
+          alert("Semua data telah dipadamkan daripada Firebase.");
         } catch (err) {
-          setSyncIndicator('offline', 'Ralat Padam Firebase');
-          alert('Ralat memadam data di Firebase: ' + err.message);
+          setSyncIndicator("offline", "Ralat Padam Firebase");
+          alert("Ralat memadam data di Firebase: " + err.message);
         }
       }
     }
@@ -1942,7 +1934,7 @@
       document.getElementById('statTotalIcu').innerText = totalIcu.toLocaleString('en-MY');
       document.getElementById('statTotalMaij').innerText = totalMaij.toLocaleString('en-MY');
       document.getElementById('statTotalJkm').innerText = totalJkm.toLocaleString('en-MY');
-      // Status bar dikemas kini oleh penyegerak Firebase
+      
 
       const tbody = document.getElementById('districtTableBody');
       const tfoot = document.getElementById('districtTableFoot');
@@ -3414,7 +3406,7 @@
             window.onload = function() {
               setTimeout(function() { window.print(); }, 250);
             };
-          <\x2fscript>
+          <' + '/script>
         </body>
         </html>
       `);
@@ -3523,7 +3515,7 @@
       await upsertSingleRecordFirebase(recordObj);
       renderAllViews();
       resetSpkForm();
-      alert(`✅ Rekod Profiling Kemiskinan bagi "${recordObj.nama}" (${recordObj.air_count} AIR) berjaya disimpan ke Firebase!`);
+      alert("Rekod Profiling Kemiskinan berjaya disimpan ke Firebase!");
       switchPage('tab-dashboard');
     }
 
@@ -3793,7 +3785,7 @@
       await upsertSingleRecordFirebase(records[idx]);
       closeEditModal();
       renderAllViews();
-      alert('✅ Rekod berjaya dikemas kini dalam Firebase!');
+      alert('Rekod berjaya dikemas kini dalam Firebase!');
     }
 
     async function deleteSingleRecord(id) {
@@ -3804,7 +3796,7 @@
       records = records.filter(x => x.id !== id);
       await deleteSingleRecordFirebase(id);
       renderAllViews();
-      alert('🗑️ Rekod telah dipadamkan daripada Firebase.');
+      alert('Rekod telah dipadamkan daripada Firebase.');
     }
 
     // =========================================================================
@@ -4255,7 +4247,7 @@
         await syncAllRecordsToFirebase(shouldClean);
         renderAllViews();
         closeImportModal();
-        alert(`✅ Berjaya mengimport format Pemadanan Data ke Firebase!\n• Rekod ICU Johor: ${icuAdded}\n• Rekod Masterlist MAIJ/JKM (Tiada Padanan ICU): ${masterAdded}${mergedCount ? `\n• Rekod Sedia Ada Dikemas Kini: ${mergedCount}` : ''}`);
+        alert(`✅ Berjaya mengimport format Pemadanan Data!\n• Rekod ICU Johor: ${icuAdded}\n• Rekod Masterlist MAIJ/JKM (Tiada Padanan ICU): ${masterAdded}${mergedCount ? `\n• Rekod Sedia Ada Dikemas Kini: ${mergedCount}` : ''}`);
         return;
       }
 
@@ -4357,7 +4349,7 @@
       await syncAllRecordsToFirebase(shouldClean);
       renderAllViews();
       closeImportModal();
-      alert(`✅ Selesai disimpan ke Firebase! ${addedCount} rekod baharu ditambah${mergedCount > 0 ? ` dan ${mergedCount} rekod sedia ada dipadankan secara automatik.` : '.'}`);
+      alert(`✅ Selesai! ${addedCount} rekod baharu ditambah${mergedCount > 0 ? ` dan ${mergedCount} rekod sedia ada dipadankan secara automatik.` : '.'}`);
     }
 
     // =========================================================================
@@ -4608,9 +4600,9 @@
           const data = JSON.parse(evt.target.result);
           if (!Array.isArray(data)) throw new Error('Format fail sandaran tidak sah.');
           records = data;
-          syncAllRecordsToFirebase(true);
+          await syncAllRecordsToFirebase(shouldClean);
           renderAllViews();
-          alert(`✅ Berjaya memulihkan ${records.length} rekod ke Firebase daripada fail sandaran.`);
+          alert(`✅ Berjaya memulihkan ${records.length} rekod daripada fail sandaran.`);
         } catch (err) {
           alert('Ralat memuat naik fail sandaran: ' + err.message);
         }
@@ -4619,7 +4611,7 @@
       reader.readAsText(file);
     }
 
-    // MULA SISTEM (SEGERAK FIREBASE LIVE)
+    // MULA SISTEM
     loadLocalCache();
     setupAllDualScrollbars();
     initSpkFormDefaults();
